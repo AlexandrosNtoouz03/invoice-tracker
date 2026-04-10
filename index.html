@@ -547,8 +547,8 @@
         ☁️ &nbsp;Save to Google Sheet
       </button>
       <div class="drive-info" id="drive-instructions">
-        <strong>✓ Sent!</strong> Added to <span id="saved-tab-name"></span>.<br/>
-        <a id="sheet-link" href="#" target="_blank" style="color:#1A3A6B;font-weight:700;">Search for it in Google Drive →</a>
+        <strong>✓ Saved!</strong> Added to <span id="saved-tab-name"></span>.<br/>
+        <a id="sheet-link" href="#" target="_blank" style="color:#1A3A6B;font-weight:700;">Open Google Sheet →</a>
       </div>
 
       <hr class="divider" />
@@ -628,14 +628,15 @@ async function testConnection() {
   }
   box.textContent = 'Testing…';
   try {
-    // Use no-cors — browser blocks file:// → https:// reads, but send goes through
-    await fetch(url, { method: 'GET', mode: 'no-cors' });
-    box.textContent = '✓ URL looks valid. Try saving a document to confirm Drive works.';
-    box.style.background = '#EDF7F0';
-    box.style.borderColor = '#A8D5B5';
-    box.style.color = '#1A4D2E';
+    const res = await fetch(url, { method: 'GET' });
+    const data = await res.json();
+    const ok = data.ok;
+    box.textContent = ok ? '✓ Connected! Apps Script is running.' : '✗ Script error: ' + data.message;
+    box.style.background   = ok ? '#EDF7F0' : '';
+    box.style.borderColor  = ok ? '#A8D5B5' : '';
+    box.style.color        = ok ? '#1A4D2E' : '';
   } catch (err) {
-    box.textContent = '✗ Network error: ' + err.message;
+    box.textContent = '✗ Failed: ' + err.message;
   }
 }
 
@@ -881,9 +882,8 @@ async function saveToSheet() {
   try {
     const sheetDate = document.getElementById('sheet-date-input').value || new Date().toISOString().slice(0, 10);
 
-    await fetch(url, {
+    const res = await fetch(url, {
       method: 'POST',
-      mode: 'no-cors', // Required when opening as a local file
       headers: { 'Content-Type': 'text/plain' },
       body: JSON.stringify({
         doc_type: extracted.doc_type,
@@ -893,13 +893,16 @@ async function saveToSheet() {
       })
     });
 
-    // no-cors returns an opaque response — we can't read it, but the data was sent
+    const result = await res.json();
+    if (!result.ok) throw new Error(result.error || 'Upload failed');
+
     hideSpinner();
     btn.disabled = false;
-    document.getElementById('saved-tab-name').textContent = `"${TABS_DISPLAY[extracted.doc_type] || extracted.doc_type}" · ${sheetDate}`;
-    document.getElementById('sheet-link').href = 'https://drive.google.com/drive/search?q=' + encodeURIComponent(sheetDate);
+    document.getElementById('saved-tab-name').textContent = `"${result.tab}" · ${result.sheetName}`;
+    document.getElementById('sheet-link').href = result.url;
     document.getElementById('drive-instructions').classList.add('show');
-    showToast('✓ Sent to Drive — check your folder');
+    showToast('✓ Saved to Drive!');
+    window.open(result.url, '_blank');
   } catch (err) {
     hideSpinner();
     btn.disabled = false;
