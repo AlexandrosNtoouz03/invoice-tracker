@@ -1,0 +1,967 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0A1628" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>Invoice Tracker</title>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --red:        #1A3A6B;
+      --red-dark:   #0A1628;
+      --red-light:  #EDF2FB;
+      --red-mid:    #C5D5EE;
+      --text:       #0A0A0A;
+      --text-soft:  #4A4A4A;
+      --border:     #D8DEE9;
+      --bg:         #F0F3F8;
+      --white:      #FFFFFF;
+      --radius:     12px;
+      --shadow:     0 1px 3px rgba(0,0,0,.10), 0 1px 8px rgba(0,0,0,.06);
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100dvh;
+      padding-bottom: 48px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ── Header ───────────────────────────────── */
+    .header {
+      background: var(--white);
+      border-bottom: 3px solid var(--red);
+      padding: 18px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      box-shadow: 0 2px 8px rgba(0,0,0,.06);
+    }
+    .header-left { display: flex; align-items: center; gap: 12px; }
+    .header-logo {
+      width: 38px; height: 38px;
+      background: var(--red);
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px;
+      flex-shrink: 0;
+    }
+    .header h1 { font-size: 17px; font-weight: 800; letter-spacing: -.3px; color: var(--text); }
+    .header p  { font-size: 11px; color: var(--text-soft); margin-top: 1px; letter-spacing: .2px; }
+    .header-tag {
+      background: var(--red-light);
+      color: var(--red);
+      font-size: 10px;
+      font-weight: 700;
+      padding: 4px 8px;
+      border-radius: 100px;
+      letter-spacing: .5px;
+      text-transform: uppercase;
+    }
+
+    /* ── Layout ───────────────────────────────── */
+    .steps { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+
+    /* ── Card ─────────────────────────────────── */
+    .card {
+      background: var(--white);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+    .card-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 16px 18px 0;
+      margin-bottom: 14px;
+    }
+    .step-badge {
+      width: 26px; height: 26px;
+      background: var(--red);
+      color: #fff;
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 12px; font-weight: 800;
+      flex-shrink: 0;
+      transition: background .3s;
+    }
+    .step-badge.done { background: #111111; }
+    .card-title { font-size: 14px; font-weight: 700; letter-spacing: -.1px; }
+    .card-body { padding: 0 18px 18px; }
+
+    /* ── Setup steps ──────────────────────────── */
+    .setup-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+    .setup-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 12px;
+      background: var(--bg);
+      border-radius: 8px;
+      border-left: 3px solid var(--red);
+    }
+    .setup-num {
+      width: 20px; height: 20px;
+      background: var(--red);
+      color: #fff;
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 11px; font-weight: 800;
+      flex-shrink: 0; margin-top: 1px;
+    }
+    .setup-text { font-size: 13px; color: var(--text-soft); line-height: 1.5; }
+    .setup-text strong { color: var(--text); font-weight: 700; }
+
+    /* ── Buttons ──────────────────────────────── */
+    .btn {
+      display: flex; align-items: center; justify-content: center;
+      gap: 8px; width: 100%;
+      border: none; border-radius: 10px;
+      padding: 14px; font-size: 14px; font-weight: 700;
+      cursor: pointer; text-decoration: none;
+      transition: opacity .15s, transform .1s;
+      letter-spacing: -.1px;
+    }
+    .btn:active { transform: scale(.97); opacity: .9; }
+
+    .btn-red   { background: var(--red); color: #fff; box-shadow: 0 3px 10px rgba(196,18,48,.25); }
+    .btn-white { background: var(--white); color: var(--red); border: 2px solid var(--red); }
+    .btn-google { background: #4285F4; color: #fff; }
+    .btn-ghost  { background: var(--bg); color: var(--text-soft); border: 1.5px solid var(--border); font-size: 13px; padding: 11px; }
+    .btn-danger { background: #FFF0F2; color: var(--red); border: 1.5px solid var(--red-mid); font-size: 13px; }
+    .btn-drive  { background: #111111; color: #fff; box-shadow: 0 3px 10px rgba(0,0,0,.25); font-size: 15px; padding: 16px; }
+    .btn-sm { padding: 10px 14px; font-size: 13px; border-radius: 8px; }
+
+    .btn:disabled { opacity: .4; pointer-events: none; }
+
+    /* ── Input ────────────────────────────────── */
+    .input-row { display: flex; gap: 8px; }
+    .field {
+      flex: 1; min-width: 0;
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 14px; color: var(--text);
+      background: var(--bg);
+      outline: none;
+      transition: border-color .2s, background .2s;
+    }
+    .field:focus { border-color: var(--red); background: var(--white); }
+    .field::placeholder { color: #BBBBBB; }
+
+    .saved-tag {
+      display: none; align-items: center; gap: 5px;
+      color: #1A7340; font-size: 12px; font-weight: 700;
+      margin-top: 8px;
+    }
+    .saved-tag.show { display: flex; }
+
+    /* ── Doc type grid ────────────────────────── */
+    .doc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .doc-btn {
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 8px;
+      background: var(--white);
+      cursor: pointer;
+      display: flex; flex-direction: column;
+      align-items: center; gap: 5px;
+      transition: all .2s;
+    }
+    .doc-btn:active { transform: scale(.96); }
+    .doc-btn.active {
+      border-color: var(--red);
+      background: var(--red-light);
+    }
+    .doc-btn .di { font-size: 24px; }
+    .doc-btn .dl { font-size: 11px; font-weight: 700; color: var(--text); letter-spacing: -.1px; text-align: center; line-height: 1.3; }
+    .doc-btn.active .dl { color: var(--red); }
+
+    /* ── Camera ───────────────────────────────── */
+    #file-input { display: none; }
+    #preview-section { display: none; margin-top: 12px; }
+    #preview-img {
+      width: 100%; border-radius: 10px;
+      border: 1.5px solid var(--border);
+      max-height: 260px; object-fit: contain;
+      background: var(--bg);
+    }
+
+    /* ── Camera pill buttons ──────────────────── */
+    .cam-row { display: flex; gap: 8px; }
+    .cam-row .btn { flex: 1; }
+
+    /* ── Progress bar ─────────────────────────── */
+    .extract-status { margin-top: 10px; display: none; }
+    .extract-status.show { display: block; }
+
+    /* ── Spinner overlay ──────────────────────── */
+    .overlay {
+      display: none; position: fixed; inset: 0;
+      background: rgba(255,255,255,.88);
+      z-index: 200;
+      flex-direction: column;
+      align-items: center; justify-content: center;
+      gap: 16px;
+    }
+    .overlay.show { display: flex; }
+    .spinner-ring {
+      width: 48px; height: 48px;
+      border: 4px solid var(--red-mid);
+      border-top-color: var(--red);
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+    }
+    .spinner-label { font-size: 14px; font-weight: 700; color: var(--text); }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Results ──────────────────────────────── */
+    #results-section { display: none; }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .meta-cell {
+      background: var(--bg);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .meta-cell-label {
+      font-size: 10px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: .5px;
+      color: var(--text-soft); margin-bottom: 3px;
+    }
+    .meta-cell-value {
+      font-size: 13px; font-weight: 600; color: var(--text);
+    }
+    .meta-cell-value[contenteditable]:focus {
+      background: var(--red-light);
+      outline: 1px solid var(--red);
+      border-radius: 4px;
+      padding: 0 3px;
+    }
+    .meta-full { grid-column: 1 / -1; }
+
+    /* ── Table ────────────────────────────────── */
+    .table-wrap {
+      overflow-x: auto;
+      border-radius: 10px;
+      border: 1.5px solid var(--border);
+      margin-bottom: 10px;
+      -webkit-overflow-scrolling: touch;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; min-width: 460px; }
+    th {
+      background: var(--red);
+      color: #fff;
+      font-weight: 700;
+      padding: 10px 12px;
+      text-align: left;
+      white-space: nowrap;
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: .5px;
+    }
+    td {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+      color: var(--text);
+      vertical-align: top;
+      font-size: 12px;
+    }
+    tr:last-child td { border-bottom: none; }
+    tr:nth-child(even) td { background: #FAFAFA; }
+    td[contenteditable] { cursor: text; outline: none; }
+    td[contenteditable]:focus { background: var(--red-light) !important; outline: 1px solid var(--red); border-radius: 3px; }
+
+    .add-row-btn {
+      width: 100%; background: transparent;
+      color: var(--red); border: 1.5px dashed var(--red-mid);
+      border-radius: 8px; padding: 8px;
+      font-size: 12px; font-weight: 700;
+      cursor: pointer; margin-bottom: 14px;
+      transition: background .15s;
+    }
+    .add-row-btn:hover { background: var(--red-light); }
+
+    /* ── Export row ───────────────────────────── */
+    .export-row { display: flex; gap: 8px; margin-bottom: 10px; }
+    .exp-btn {
+      flex: 1; border: 1.5px solid var(--border);
+      border-radius: 10px; padding: 12px 8px;
+      background: var(--white); cursor: pointer;
+      display: flex; flex-direction: column;
+      align-items: center; gap: 4px;
+      transition: border-color .2s, background .2s;
+    }
+    .exp-btn:active { transform: scale(.96); }
+    .exp-btn .ei { font-size: 20px; }
+    .exp-btn .el { font-size: 11px; font-weight: 700; color: var(--text-soft); }
+    .exp-btn:hover { border-color: var(--red); background: var(--red-light); }
+
+    /* ── Drive instructions ───────────────────── */
+    .drive-info {
+      display: none;
+      background: #EDF2FB;
+      border: 1.5px solid #C5D5EE;
+      border-radius: 10px;
+      padding: 14px;
+      margin-top: 10px;
+      font-size: 13px;
+      line-height: 1.6;
+      color: #0A1628;
+    }
+    .drive-info.show { display: block; }
+
+    /* ── Divider ──────────────────────────────── */
+    .divider { border: none; border-top: 1px solid var(--border); margin: 14px 0; }
+
+    /* ── Hint ─────────────────────────────────── */
+    .hint { font-size: 11px; color: #AAAAAA; margin-top: 8px; line-height: 1.5; }
+
+    /* ── Error ────────────────────────────────── */
+    .error-box {
+      display: none;
+      background: var(--red-light);
+      border: 1.5px solid var(--red-mid);
+      border-radius: 10px;
+      padding: 12px 14px;
+      color: var(--red-dark);
+      font-size: 13px;
+      margin-top: 10px;
+      line-height: 1.5;
+    }
+    .error-box.show { display: block; }
+
+    /* ── Toast ────────────────────────────────── */
+    .toast {
+      position: fixed; bottom: 24px;
+      left: 50%; transform: translateX(-50%) translateY(80px);
+      background: var(--text); color: #fff;
+      padding: 12px 20px; border-radius: 100px;
+      font-size: 13px; font-weight: 700;
+      z-index: 300; transition: transform .3s cubic-bezier(.34,1.56,.64,1);
+      white-space: nowrap; max-width: 90vw; text-align: center;
+      box-shadow: 0 4px 20px rgba(0,0,0,.2);
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); }
+
+    /* ── Section label ────────────────────────── */
+    .section-label {
+      font-size: 10px; font-weight: 800;
+      text-transform: uppercase; letter-spacing: 1px;
+      color: var(--text-soft);
+      padding: 14px 16px 4px;
+    }
+  </style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+  <div class="header-left">
+    <div class="header-logo">🧾</div>
+    <div>
+      <h1>Invoice Tracker</h1>
+      <p>Scan · Extract · Save to Drive</p>
+    </div>
+  </div>
+  <div class="header-tag">AI Powered</div>
+</div>
+
+<div class="steps">
+
+  <!-- ── 1. API Key ── -->
+  <p class="section-label">Setup</p>
+  <div class="card">
+    <div class="card-header">
+      <div class="step-badge" id="badge-gemini">1</div>
+      <span class="card-title">Gemini API Key — Free</span>
+    </div>
+    <div class="card-body">
+      <div class="setup-list">
+        <div class="setup-item">
+          <div class="setup-num">1</div>
+          <div class="setup-text">Tap below → sign in with your <strong>Google account</strong></div>
+        </div>
+        <div class="setup-item">
+          <div class="setup-num">2</div>
+          <div class="setup-text">Click <strong>Get API Key → Create API key</strong> → Copy it</div>
+        </div>
+        <div class="setup-item">
+          <div class="setup-num">3</div>
+          <div class="setup-text">Paste below and tap <strong>Save</strong> — no card, completely free</div>
+        </div>
+      </div>
+      <a class="btn btn-google" href="https://aistudio.google.com/apikey" target="_blank" style="margin-bottom:10px;">
+        🔑 &nbsp;Open Google AI Studio
+      </a>
+      <div class="input-row">
+        <input class="field" type="password" id="gemini-key-input" placeholder="Paste AIza... key here" autocomplete="off" />
+        <button class="btn btn-red btn-sm" style="width:auto;padding:10px 16px;" onclick="saveGeminiKey()">Save</button>
+      </div>
+      <div class="saved-tag" id="gemini-saved">✓ &nbsp;API key saved</div>
+      <p class="hint">Stored only on this device · Never hardcoded · Never shared</p>
+    </div>
+  </div>
+
+  <!-- ── 2. Apps Script URL ── -->
+  <div class="card">
+    <div class="card-header">
+      <div class="step-badge" id="badge-script">2</div>
+      <span class="card-title">Connect Google Sheet (One-time)</span>
+    </div>
+    <div class="card-body">
+      <div class="setup-list">
+        <div class="setup-item">
+          <div class="setup-num">1</div>
+          <div class="setup-text">Tap below → paste the code from <strong>DriveUploader.gs</strong> → Save</div>
+        </div>
+        <div class="setup-item">
+          <div class="setup-num">2</div>
+          <div class="setup-text"><strong>Deploy → New deployment → Web app</strong><br/>Execute as: <strong>Me</strong> · Access: <strong>Anyone</strong></div>
+        </div>
+        <div class="setup-item">
+          <div class="setup-num">3</div>
+          <div class="setup-text">Copy the <strong>Web App URL</strong> → paste below → Save</div>
+        </div>
+      </div>
+      <a class="btn btn-google" href="https://script.google.com" target="_blank" style="margin-bottom:10px;background:#0F9D58;">
+        📜 &nbsp;Open Google Apps Script
+      </a>
+      <div class="input-row">
+        <input class="field" type="text" id="script-url-input" placeholder="Paste Web App URL here" autocomplete="off" />
+        <button class="btn btn-red btn-sm" style="width:auto;padding:10px 16px;" onclick="saveScriptUrl()">Save</button>
+      </div>
+      <div class="saved-tag" id="script-saved">✓ &nbsp;Google Sheet connected</div>
+      <button class="btn btn-ghost" style="margin-top:10px;" onclick="testConnection()">🔌 &nbsp;Test Connection</button>
+      <div class="error-box" id="connect-result" style="margin-top:8px;"></div>
+      <p class="hint">All scans save to one sheet: <strong>Delivery Notes</strong> · <strong>GRN</strong> · <strong>Invoices</strong></p>
+    </div>
+  </div>
+
+  <!-- ── 3. Doc Type ── -->
+  <p class="section-label">Scan</p>
+  <div class="card">
+    <div class="card-header">
+      <div class="step-badge">3</div>
+      <span class="card-title">Document Type</span>
+    </div>
+    <div class="card-body">
+      <div class="doc-grid">
+        <button class="doc-btn active" onclick="selectDocType('auto', this)">
+          <span class="di">🔍</span><span class="dl">Auto Detect</span>
+        </button>
+        <button class="doc-btn" onclick="selectDocType('delivery_note', this)">
+          <span class="di">🚚</span><span class="dl">Delivery Note</span>
+        </button>
+        <button class="doc-btn" onclick="selectDocType('tax_invoice', this)">
+          <span class="di">🧾</span><span class="dl">Tax Invoice / GRN</span>
+        </button>
+        <button class="doc-btn" onclick="selectDocType('payment_invoice', this)">
+          <span class="di">💳</span><span class="dl">Payment Invoice</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── 3. Capture ── -->
+  <div class="card">
+    <div class="card-header">
+      <div class="step-badge">3</div>
+      <span class="card-title">Capture Document</span>
+    </div>
+    <div class="card-body">
+      <input type="file" id="file-input" accept="image/*" capture="environment" onchange="handleImage(event)" />
+      <button class="btn btn-red" onclick="openCamera()" style="margin-bottom:8px;">
+        📷 &nbsp;Take Photo
+      </button>
+      <button class="btn btn-white" onclick="openGallery()">
+        🖼 &nbsp;Choose from Gallery
+      </button>
+      <div id="preview-section">
+        <img id="preview-img" alt="preview" />
+        <button class="btn btn-ghost" style="margin-top:8px;" onclick="retake()">↺ &nbsp;Retake</button>
+      </div>
+      <p class="hint">Lay flat · Good lighting · All text visible · No glare</p>
+    </div>
+  </div>
+
+  <!-- ── 5. Extract ── -->
+  <div class="card">
+    <div class="card-header">
+      <div class="step-badge">5</div>
+      <span class="card-title">Extract Data</span>
+    </div>
+    <div class="card-body">
+      <button class="btn btn-red" id="extract-btn" onclick="extract()" disabled>
+        ✨ &nbsp;Extract to Spreadsheet
+      </button>
+      <div class="error-box" id="error-box"></div>
+      <p class="hint">Gemini AI reads every line item and structures the data automatically</p>
+    </div>
+  </div>
+
+  <!-- ── 6. Results ── -->
+  <p class="section-label" id="results-label" style="display:none;">Results</p>
+  <div class="card" id="results-section">
+    <div class="card-header">
+      <div class="step-badge">6</div>
+      <span class="card-title">Review &amp; Export</span>
+    </div>
+    <div class="card-body">
+      <p class="hint" style="margin-bottom:12px;">Tap any cell or field to edit before saving.</p>
+
+      <!-- Meta grid -->
+      <div class="meta-grid" id="doc-meta"></div>
+
+      <!-- Items table -->
+      <div class="table-wrap">
+        <table id="result-table"><thead></thead><tbody></tbody></table>
+      </div>
+      <button class="add-row-btn" onclick="addRow()">+ Add row</button>
+
+      <hr class="divider" />
+
+      <!-- Sheet name -->
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
+        <label style="font-size:12px;font-weight:700;color:var(--text-soft);white-space:nowrap;">📁 Sheet name:</label>
+        <input class="field" type="text" id="sheet-date-input" placeholder="e.g. Waverley 09-04-2026" style="flex:1;" />
+      </div>
+
+      <!-- Drive -->
+      <button class="btn btn-drive" id="drive-btn" onclick="saveToSheet()" style="margin-bottom:0;">
+        ☁️ &nbsp;Save to Google Sheet
+      </button>
+      <div class="drive-info" id="drive-instructions">
+        <strong>✓ Sent!</strong> Added to <span id="saved-tab-name"></span>.<br/>
+        <a id="sheet-link" href="#" target="_blank" style="color:#1A3A6B;font-weight:700;">Search for it in Google Drive →</a>
+      </div>
+
+      <hr class="divider" />
+
+      <!-- Local export -->
+      <div class="export-row">
+        <button class="exp-btn" onclick="exportCSV()">
+          <span class="ei">📊</span><span class="el">CSV</span>
+        </button>
+        <button class="exp-btn" onclick="exportXLSX()">
+          <span class="ei">📗</span><span class="el">Excel</span>
+        </button>
+      </div>
+
+      <button class="btn btn-danger" onclick="resetAll()">➕ &nbsp;Scan New Document</button>
+    </div>
+  </div>
+
+</div>
+
+<!-- Spinner -->
+<div class="overlay" id="spinner">
+  <div class="spinner-ring"></div>
+  <span class="spinner-label" id="spinner-text">Reading document…</span>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ── Constants ──────────────────────────────────────────────────────────────
+const TABS_DISPLAY = {
+  delivery_note:   'Delivery Notes',
+  tax_invoice:     'GRN',
+  payment_invoice: 'Invoices'
+};
+
+// ── State ──────────────────────────────────────────────────────────────────
+let docType = 'auto';
+let imageBase64 = null;
+let imageMime = 'image/jpeg';
+let extracted = null;
+let cols = [];
+
+// ── Keys (localStorage only — never hardcoded) ─────────────────────────────
+function saveGeminiKey() {
+  const k = document.getElementById('gemini-key-input').value.trim();
+  if (!k.startsWith('AIza')) { showToast('⚠️ Key should start with AIza...'); return; }
+  localStorage.setItem('gemini_key', k);
+  showSaved('gemini-saved', 'badge-gemini');
+  showToast('✓ Key saved');
+}
+function saveScriptUrl() {
+  const u = document.getElementById('script-url-input').value.trim();
+  if (!u.startsWith('https://')) { showToast('⚠️ Paste the full Web App URL'); return; }
+  localStorage.setItem('script_url', u);
+  showSaved('script-saved', 'badge-script');
+  showToast('✓ Google Sheet connected');
+}
+function showSaved(labelId, badgeId) {
+  document.getElementById(labelId).classList.add('show');
+  const b = document.getElementById(badgeId);
+  b.classList.add('done'); b.textContent = '✓';
+}
+function getGeminiKey()  { return localStorage.getItem('gemini_key')  || ''; }
+function getScriptUrl()  { return localStorage.getItem('script_url')  || ''; }
+
+async function testConnection() {
+  const url = getScriptUrl();
+  const box = document.getElementById('connect-result');
+  box.classList.add('show');
+  box.style.background = ''; box.style.borderColor = ''; box.style.color = '';
+  if (!url) { box.textContent = '⚠️ No URL saved yet.'; return; }
+  if (!url.includes('script.google.com/macros')) {
+    box.textContent = '⚠️ URL doesn\'t look like an Apps Script URL. Re-check Step 2.';
+    return;
+  }
+  box.textContent = 'Testing…';
+  try {
+    // Use no-cors — browser blocks file:// → https:// reads, but send goes through
+    await fetch(url, { method: 'GET', mode: 'no-cors' });
+    box.textContent = '✓ URL looks valid. Try saving a document to confirm Drive works.';
+    box.style.background = '#EDF7F0';
+    box.style.borderColor = '#A8D5B5';
+    box.style.color = '#1A4D2E';
+  } catch (err) {
+    box.textContent = '✗ Network error: ' + err.message;
+  }
+}
+
+window.addEventListener('load', () => {
+  const gk = getGeminiKey();
+  if (gk) { document.getElementById('gemini-key-input').value = gk; showSaved('gemini-saved', 'badge-gemini'); }
+  const su = getScriptUrl();
+  if (su) { document.getElementById('script-url-input').value = su; showSaved('script-saved', 'badge-script'); }
+  // Default date to today
+  document.getElementById('sheet-date-input').value = new Date().toISOString().slice(0, 10);
+});
+
+// ── Doc type ───────────────────────────────────────────────────────────────
+function selectDocType(type, btn) {
+  docType = type;
+  document.querySelectorAll('.doc-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+}
+
+// ── Camera ─────────────────────────────────────────────────────────────────
+function openCamera() {
+  const el = document.getElementById('file-input');
+  el.setAttribute('capture', 'environment'); el.click();
+}
+function openGallery() {
+  const el = document.getElementById('file-input');
+  el.removeAttribute('capture'); el.click();
+}
+function retake() {
+  imageBase64 = null;
+  document.getElementById('preview-section').style.display = 'none';
+  document.getElementById('extract-btn').disabled = true;
+}
+function handleImage(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const img = new Image();
+    img.onload = () => {
+      const MAX = 1600;
+      let { width: w, height: h } = img;
+      if (w > MAX || h > MAX) {
+        if (w > h) { h = Math.round(h * MAX / w); w = MAX; }
+        else       { w = Math.round(w * MAX / h); h = MAX; }
+      }
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      const dataUrl = c.toDataURL('image/jpeg', 0.9);
+      imageBase64 = dataUrl.split(',')[1];
+      imageMime = 'image/jpeg';
+      document.getElementById('preview-img').src = dataUrl;
+      document.getElementById('preview-section').style.display = 'block';
+      document.getElementById('extract-btn').disabled = false;
+      e.target.value = '';
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+// ── Prompts ────────────────────────────────────────────────────────────────
+const PROMPTS = {
+  delivery_note: `You are a document parser for retail delivery notes (Pioneer Foods / Woolworths / Engen).
+Extract ALL data and return ONLY valid JSON — no explanation, no markdown:
+{"doc_type":"delivery_note","supplier":"","store":"","delivery_date":"","invoice_number":"","pallet_number":"","total_items":0,"items":[{"sku":"","description":"","sell_by_date":"","qty_delivered":0,"units_mass":"","shelf_life_days":0,"shelf_life_note":""}]}`,
+
+  tax_invoice: `You are a document parser for GRN / Tax Invoices (Pioneer Foods / Woolworths / Engen).
+Extract ALL data and return ONLY valid JSON — no explanation, no markdown:
+{"doc_type":"tax_invoice","supplier":"","store":"","invoice_number":"","invoice_date":"","order_number":"","total_goods":0,"total_tax":0,"discount_amount":0,"total":0,"items":[{"stock_code":"","description":"","pack_qty":0,"unit_price":0,"sales_amount":0,"vat_amount":0,"amount_incl":0,"vat_rate":0,"discount_pct":0}]}`,
+
+  payment_invoice: `You are a document parser for supplier payment invoices (Pioneer Foods / Woolworths).
+Extract ALL data and return ONLY valid JSON — no explanation, no markdown:
+{"doc_type":"payment_invoice","supplier":"","supplier_vat":"","customer":"","invoice_number":"","invoice_date":"","total_excl":0,"total_vat":0,"total_incl":0,"items":[{"product_code":"","description":"","quantity":0,"unit_price":0,"discount_pct":0,"total_excl":0,"vat":0,"total_incl":0}]}`,
+
+  auto: `Identify this document as delivery_note, tax_invoice, or payment_invoice, then extract ALL data.
+Return ONLY valid JSON using the correct format — no explanation, no markdown:
+delivery_note: {"doc_type":"delivery_note","supplier":"","store":"","delivery_date":"","invoice_number":"","pallet_number":"","total_items":0,"items":[{"sku":"","description":"","sell_by_date":"","qty_delivered":0,"units_mass":"","shelf_life_days":0,"shelf_life_note":""}]}
+tax_invoice: {"doc_type":"tax_invoice","supplier":"","store":"","invoice_number":"","invoice_date":"","order_number":"","total_goods":0,"total_tax":0,"discount_amount":0,"total":0,"items":[{"stock_code":"","description":"","pack_qty":0,"unit_price":0,"sales_amount":0,"vat_amount":0,"amount_incl":0,"vat_rate":0,"discount_pct":0}]}
+payment_invoice: {"doc_type":"payment_invoice","supplier":"","supplier_vat":"","customer":"","invoice_number":"","invoice_date":"","total_excl":0,"total_vat":0,"total_incl":0,"items":[{"product_code":"","description":"","quantity":0,"unit_price":0,"discount_pct":0,"total_excl":0,"vat":0,"total_incl":0}]}`
+};
+
+// ── Extract ────────────────────────────────────────────────────────────────
+async function extract() {
+  const key = getGeminiKey();
+  if (!key) { showError('Please save your Gemini API key in Step 1 first.'); return; }
+  if (!imageBase64) { showError('Please take a photo first (Step 3).'); return; }
+
+  showSpinner('Reading document with Gemini…');
+  hideError();
+
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-preview:generateContent?key=${key}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [
+            { inline_data: { mime_type: imageMime, data: imageBase64 } },
+            { text: PROMPTS[docType] || PROMPTS.auto }
+          ]}],
+          generationConfig: { temperature: 0.1, maxOutputTokens: 8192 }
+        })
+      }
+    );
+
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err?.error?.message || `HTTP ${res.status}`);
+    }
+
+    const data = await res.json();
+    let raw = data.candidates[0].content.parts[0].text.trim();
+    raw = raw.replace(/```json\n?|```\n?/g, '').trim();
+    const jsonMatch = raw.match(/\{[\s\S]*\}/);
+    if (jsonMatch) raw = jsonMatch[0];
+    raw = raw
+      .replace(/,\s*([\]}])/g, '$1')
+      .replace(/:\s*(\d+\.)\s*(,|}|])/g, ':$10$2');
+    let opens  = (raw.match(/\{/g)||[]).length - (raw.match(/\}/g)||[]).length;
+    let aopens = (raw.match(/\[/g)||[]).length - (raw.match(/\]/g)||[]).length;
+    raw += ']'.repeat(Math.max(0, aopens)) + '}'.repeat(Math.max(0, opens));
+
+    extracted = JSON.parse(raw);
+    hideSpinner();
+    renderResults(extracted);
+    showToast('✓ Extracted successfully');
+  } catch (err) {
+    hideSpinner();
+    showError('Error: ' + err.message);
+  }
+}
+
+// ── Render ─────────────────────────────────────────────────────────────────
+const META_LABELS = {
+  supplier:'Supplier', supplier_vat:'VAT No.', store:'Store', customer:'Customer',
+  delivery_date:'Delivery Date', invoice_date:'Invoice Date',
+  invoice_number:'Invoice No.', order_number:'Order No.', pallet_number:'Pallet No.',
+  total_items:'Total Items', total_goods:'Total Goods', total_tax:'Total Tax',
+  discount_amount:'Discount', total:'Total',
+  total_excl:'Total Excl.', total_vat:'Total VAT', total_incl:'Total Incl.'
+};
+const COL_LABELS = {
+  sku:'SKU', description:'Description', sell_by_date:'Sell-By',
+  qty_delivered:'Qty', units_mass:'Unit', shelf_life_days:'Shelf Days', shelf_life_note:'Notes',
+  stock_code:'Stock Code', pack_qty:'Pack Qty', unit_price:'Unit Price',
+  sales_amount:'Sales Amt', vat_amount:'VAT Amt', amount_incl:'Incl.',
+  vat_rate:'VAT%', discount_pct:'Disc%',
+  product_code:'Code', quantity:'Qty', total_excl:'Excl.', vat:'VAT', total_incl:'Incl.'
+};
+
+function renderResults(data) {
+  const metaEl = document.getElementById('doc-meta');
+  metaEl.innerHTML = '';
+  Object.entries(META_LABELS).forEach(([k, label]) => {
+    const v = data[k];
+    if (v === undefined || v === '' || v === 0) return;
+    const cell = document.createElement('div');
+    const isWide = ['supplier','store','customer'].includes(k);
+    cell.className = 'meta-cell' + (isWide ? ' meta-full' : '');
+    cell.innerHTML = `<div class="meta-cell-label">${label}</div><div class="meta-cell-value" contenteditable="true" data-key="${k}">${v}</div>`;
+    metaEl.appendChild(cell);
+    cell.querySelector('[data-key]').addEventListener('blur', e => { extracted[k] = e.target.textContent.trim(); });
+  });
+
+  const items = data.items || [];
+  cols = items.length ? Object.keys(items[0]) : [];
+
+  const thead = document.querySelector('#result-table thead');
+  const tbody = document.querySelector('#result-table tbody');
+  thead.innerHTML = ''; tbody.innerHTML = '';
+
+  if (!cols.length) return;
+  const hr = document.createElement('tr');
+  cols.forEach(c => { const th = document.createElement('th'); th.textContent = COL_LABELS[c] || c; hr.appendChild(th); });
+  thead.appendChild(hr);
+  items.forEach((item, i) => renderRow(item, i, tbody));
+
+  document.getElementById('results-label').style.display = 'block';
+  document.getElementById('results-section').style.display = 'block';
+  document.getElementById('drive-instructions').classList.remove('show');
+  setTimeout(() => document.getElementById('results-section').scrollIntoView({ behavior: 'smooth' }), 100);
+}
+
+function renderRow(item, idx, tbody) {
+  const tr = document.createElement('tr');
+  cols.forEach(c => {
+    const td = document.createElement('td');
+    td.textContent = item[c] ?? '';
+    td.contentEditable = 'true';
+    td.addEventListener('blur', e => { extracted.items[idx][c] = e.target.textContent.trim(); });
+    tr.appendChild(td);
+  });
+  tbody.appendChild(tr);
+}
+
+function addRow() {
+  if (!cols.length) return;
+  const item = {};
+  cols.forEach(c => item[c] = '');
+  extracted.items.push(item);
+  renderRow(item, extracted.items.length - 1, document.querySelector('#result-table tbody'));
+}
+
+// ── Sheet data builder ─────────────────────────────────────────────────────
+function sheetData() {
+  const rows = [];
+  Object.entries(META_LABELS).forEach(([k, label]) => {
+    const v = extracted[k];
+    if (v !== undefined && v !== '' && v !== 0) rows.push([label, String(v)]);
+  });
+  rows.push([]);
+  const items = extracted.items || [];
+  if (items.length) {
+    rows.push(cols.map(c => COL_LABELS[c] || c));
+    items.forEach(item => rows.push(cols.map(c => item[c] ?? '')));
+  }
+  return rows;
+}
+
+function getFilename() {
+  return ['Invoice', extracted?.invoice_number || '', extracted?.delivery_date || extracted?.invoice_date || new Date().toISOString().slice(0,10)]
+    .filter(Boolean).join('_').replace(/[\s\/\\]/g, '_');
+}
+
+// ── Save to Google Sheet (append to correct tab) ───────────────────────────
+async function saveToSheet() {
+  const url = getScriptUrl();
+  if (!url) { showError('Please connect your Google Sheet in Step 2 first.'); return; }
+  if (!extracted) { showError('No data to extract yet.'); return; }
+
+  const btn = document.getElementById('drive-btn');
+  btn.disabled = true;
+  showSpinner('Saving to Google Sheet…');
+
+  // Separate meta fields from items
+  const itemKeys = ['items'];
+  const meta = {};
+  Object.entries(extracted).forEach(([k, v]) => { if (k !== 'items' && k !== 'doc_type') meta[k] = v; });
+
+  try {
+    const sheetDate = document.getElementById('sheet-date-input').value || new Date().toISOString().slice(0, 10);
+
+    await fetch(url, {
+      method: 'POST',
+      mode: 'no-cors', // Required when opening as a local file
+      headers: { 'Content-Type': 'text/plain' },
+      body: JSON.stringify({
+        doc_type: extracted.doc_type,
+        meta,
+        items: extracted.items || [],
+        sheet_date: sheetDate
+      })
+    });
+
+    // no-cors returns an opaque response — we can't read it, but the data was sent
+    hideSpinner();
+    btn.disabled = false;
+    document.getElementById('saved-tab-name').textContent = `"${TABS_DISPLAY[extracted.doc_type] || extracted.doc_type}" · ${sheetDate}`;
+    document.getElementById('sheet-link').href = 'https://drive.google.com/drive/search?q=' + encodeURIComponent(sheetDate);
+    document.getElementById('drive-instructions').classList.add('show');
+    showToast('✓ Sent to Drive — check your folder');
+  } catch (err) {
+    hideSpinner();
+    btn.disabled = false;
+    showError('Save failed: ' + err.message);
+  }
+}
+
+// ── Export ─────────────────────────────────────────────────────────────────
+function exportCSV() {
+  const csv = sheetData().map(row =>
+    row.map(v => { const s = String(v ?? ''); return (s.includes(',') || s.includes('"')) ? `"${s.replace(/"/g,'""')}"` : s; }).join(',')
+  ).join('\r\n');
+  dlBlob(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), getFilename() + '.csv');
+  showToast('✓ CSV downloaded');
+}
+
+function exportXLSX() {
+  const rows = sheetData();
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Document');
+  const widths = rows.reduce((a, r) => { r.forEach((c,i) => a[i] = Math.max(a[i]||8, String(c).length+2)); return a; }, []);
+  ws['!cols'] = widths.map(w => ({ wch: Math.min(w, 40) }));
+  XLSX.writeFile(wb, getFilename() + '.xlsx');
+  showToast('✓ Excel downloaded');
+}
+
+function dlBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click();
+  document.body.removeChild(a); URL.revokeObjectURL(url);
+}
+
+// ── Reset ──────────────────────────────────────────────────────────────────
+function resetAll() {
+  imageBase64 = null; extracted = null; cols = [];
+  document.getElementById('preview-section').style.display = 'none';
+  document.getElementById('results-section').style.display = 'none';
+  document.getElementById('results-label').style.display = 'none';
+  document.getElementById('extract-btn').disabled = true;
+  document.getElementById('preview-img').src = '';
+  document.getElementById('drive-instructions').classList.remove('show');
+  document.getElementById('drive-btn').disabled = false;
+  hideError();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// ── UI helpers ─────────────────────────────────────────────────────────────
+function showSpinner(msg) { document.getElementById('spinner-text').textContent = msg; document.getElementById('spinner').classList.add('show'); }
+function hideSpinner() { document.getElementById('spinner').classList.remove('show'); }
+
+let toastTimer;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 3000);
+}
+function showError(msg) { const e = document.getElementById('error-box'); e.innerHTML = msg; e.classList.add('show'); }
+function hideError() { document.getElementById('error-box').classList.remove('show'); }
+</script>
+</body>
+</html>
